@@ -47,12 +47,12 @@ export default function SocialPage() {
             <span className="s-txt"><b>Login / Register</b><small>Mobile OTP login</small></span>
             <i className="fas fa-chevron-right s-chev" />
           </Link>
-          <a className="s-link" href="/chat" style={{ "--ac": "#2aabee", "--tile": "linear-gradient(135deg,#37b6f6,#1d86c7)" }}>
-            <span className="s-ico"><i className="fab fa-telegram" /></span>
-            <span className="s-txt"><b>Telegram</b><small>Join our Telegram channel</small></span>
+          <a className="s-link" href="https://wa.link/amg777-customersupport1" target="_blank" rel="noopener noreferrer" style={{ "--ac": "#25d366", "--tile": "linear-gradient(135deg,#25d366,#075e54)" }}>
+            <span className="s-ico"><i className="fab fa-whatsapp" /></span>
+            <span className="s-txt"><b>WhatsApp</b><small>Chat with us on WhatsApp</small></span>
             <i className="fas fa-chevron-right s-chev" />
           </a>
-          <a className="s-link" href="https://amg777.com/" target="_blank" rel="noopener noreferrer" style={{ "--ac": "#2dd4a8", "--tile": "linear-gradient(135deg,#34d8a8,#0d9488)" }}>
+          <a className="s-link" href="https://amg777.now/" target="_blank" rel="noopener noreferrer" style={{ "--ac": "#2dd4a8", "--tile": "linear-gradient(135deg,#34d8a8,#0d9488)" }}>
             <span className="s-ico"><i className="fas fa-globe" /></span>
             <span className="s-txt"><b>Website</b><small>Visit our official website</small></span>
             <i className="fas fa-chevron-right s-chev" />
