@@ -236,7 +236,7 @@ export default function InstallApp({ variant = "floating" }) {
       ? "App install hai — home screen se kholein"
       : "App install hai — desktop / Start menu se kholein"
     : st.way === "prompt"
-      ? "Tap karein — app turant install ho jayega"
+      ? "Tap karein — app instant install hojaye ga"
       : `Install dabayein — ${isMobile ? "home screen par app icon banayein" : st.way === "mac" ? "Dock mein app add karein" : "app install ho jayega"}`;
 
   const onInstall = async () => {
