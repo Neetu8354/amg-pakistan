@@ -38,7 +38,7 @@ export function MsgText({ text, preview }) {
   return (
     <>
       {text && (
-        <span className="wa-text">
+        <span className="wa-text" dir="auto">
           {parts.map((x, i) =>
             x.t === "a" ? (
               <a key={i} className="wa-link" href={x.href} target="_blank" rel="noopener noreferrer">

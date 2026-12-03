@@ -721,7 +721,7 @@ export default function ChatPage() {
               <div className="wa-context-title">
                 {editing ? "Edit message" : `Reply to ${(replyTo?.sender === "admin" ? support.display_name : "You")}`}
               </div>
-              <div className="wa-context-preview">{prev(editing || replyTo)}</div>
+              <div className="wa-context-preview" dir="auto">{prev(editing || replyTo)}</div>
             </div>
             <button className="wa-context-close" onClick={() => { setReplyTo(null); setEditing(null); setText(""); }}>
               ×

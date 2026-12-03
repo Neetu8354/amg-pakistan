@@ -748,7 +748,7 @@ function Console() {
                     {u.display_name || u.mobile}
                     {u.blocked ? <span className="a-blocked">BLOCKED</span> : null}
                   </div>
-                  <div className="a-uprev">
+                  <div className="a-uprev" dir="auto">
                     {typingMap[u.id] ? <i style={{ color: "#ff5a2e" }}>typing…</i> : u.last_message ? prev(u.last_message) : "No messages"}
                   </div>
                 </div>
@@ -833,7 +833,7 @@ function Console() {
                 <div className="wa-context-bar">
                   <div className="wa-context-info">
                     <div className="wa-context-title">Reply to {replyTo.sender === "user" ? selUser?.display_name || "Customer" : "You"}</div>
-                    <div className="wa-context-preview">{prev(replyTo)}</div>
+                    <div className="wa-context-preview" dir="auto">{prev(replyTo)}</div>
                   </div>
                   <button className="wa-context-close" onClick={() => setReplyTo(null)}>×</button>
                 </div>

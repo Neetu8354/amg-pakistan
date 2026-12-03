@@ -47,8 +47,8 @@ export default function SocialPage() {
             <span className="s-txt"><b>Login / Register</b><small>Mobile OTP login</small></span>
             <i className="fas fa-chevron-right s-chev" />
           </Link>
-          <a className="s-link" href="https://wa.link/amg777-customersupport1" target="_blank" rel="noopener noreferrer" style={{ "--ac": "#25d366", "--tile": "linear-gradient(135deg,#25d366,#075e54)" }}>
-            <span className="s-ico"><i className="fab fa-whatsapp" /></span>
+          <a className="s-link" href="https://wa.link/amg777-customersupport1" target="_blank" rel="noopener noreferrer" style={{ "--ac": "#25d366", "--tile": "transparent" }}>
+            <span className="s-ico" style={{ boxShadow: "none" }}><img src="/app/whatsapp.svg" alt="WhatsApp" style={{ width: 46, height: 46 }} /></span>
             <span className="s-txt"><b>WhatsApp</b><small>Chat with us on WhatsApp</small></span>
             <i className="fas fa-chevron-right s-chev" />
           </a>
