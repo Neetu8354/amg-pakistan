@@ -269,3 +269,16 @@ create index if not exists sg_messages_unread_idx
 -- Until this runs, the app auto-falls back to the rpc — safe to apply anytime.
 
 alter table sg_messages alter column id set default nextval('sg_seq');
+
+-- ---- grants ----
+-- Newer projects don't auto-grant table privileges to service_role.
+-- Without these, every REST call fails with 42501 "permission denied".
+grant select, insert, update, delete on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to service_role;
+grant execute on all functions in schema public to service_role;
+alter default privileges in schema public
+  grant select, insert, update, delete on tables to service_role;
+alter default privileges in schema public
+  grant usage, select on sequences to service_role;
+alter default privileges in schema public
+  grant execute on functions to service_role;
