@@ -26,9 +26,9 @@ export function MsgText({ text, preview }) {
     let m;
     while ((m = re.exec(text))) {
       if (m.index > last) parts.push({ t: "t", v: text.slice(last, m.index) });
-      let href = m[0].replace(/[),.;!?]+$/g, "");
+      let href = m[0].replace(/[\]),.;!?]+$/g, "");
       if (!/^https?:\/\//i.test(href)) href = "https://" + href.replace(/^\/\//, "");
-      parts.push({ t: "a", v: m[0].replace(/[),.;!?]+$/g, ""), href });
+      parts.push({ t: "a", v: m[0].replace(/[\]),.;!?]+$/g, ""), href });
       last = m.index + m[0].length;
     }
     if (last < text.length) parts.push({ t: "t", v: text.slice(last) });
