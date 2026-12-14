@@ -4,9 +4,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CALL_CSS, CallOverlay, useVoiceCall } from "@/components/CallUI";
 import {
   Tick, MsgText, StickerMsg, VoicePlayer, CallEventRow, EmojiGrid, StickerPicker, ImageViewer,
-  MediaComposer, MEDIA_LIMITS, splitMedia, useFileDrop, DropOverlay,
+  MediaComposer, DocCard, DOC_CSS, MEDIA_LIMITS, splitMedia, useFileDrop, DropOverlay,
 } from "@/components/ChatBits";
-import { api, fmtTime, fmtDay, fmtAgo, sfx, isSticker, callInfo, avatarFor, subscribePush, downloadContact } from "@/lib/client";
+import { api, fmtTime, fmtDay, fmtAgo, sfx, isSticker, callInfo, docInfo, avatarFor, subscribePush, downloadContact } from "@/lib/client";
 
 const CSS = `
 * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif; -webkit-tap-highlight-color:transparent; }
@@ -170,6 +170,7 @@ html, body { height:100%; overscroll-behavior:none; }
 .wa-ia-btn.mic { color:#e74c3c; }
 .wa-ia-btn.attach { color:#3498db; }
 .wa-ia-btn.video { color:#9b59b6; }
+.wa-ia-btn.doc { color:#16a085; }
 .wa-ia-btn.recording { background:#e74c3c; color:#fff; animation:waPulse 1s infinite; }
 @keyframes waPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
 .wa-rec-bar { position:fixed; bottom:76px; left:50%; transform:translateX(-50%); background:#e74c3c; color:#fff; padding:10px 20px; border-radius:24px; font-size:13px; font-weight:600; display:flex; align-items:center; gap:10px; z-index:100; }
@@ -340,6 +341,7 @@ function Console() {
   const taRef = useRef(null);
   const imgRef = useRef(null);
   const vidRef = useRef(null);
+  const docRef = useRef(null);
   const typingTimer = useRef(null);
   const typingSent = useRef(0);
   const toastTimer = useRef(null);
@@ -553,7 +555,9 @@ function Console() {
 
   const pickFile = (kind, file) => {
     if (!file || !sel) return;
-    if (file.size > MEDIA_LIMITS[kind]) return showToast(kind === "image" ? "Image > 5MB" : "Video > 50MB", "error");
+    if (file.size > MEDIA_LIMITS[kind]) {
+      return showToast(kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 50MB" : "File > 50MB", "error");
+    }
     setComposer({ kind, file });
   };
 
@@ -679,7 +683,8 @@ function Console() {
         continue;
       }
       const sticker = isSticker(m.message);
-      const plain = m.message && !sticker && !m.image && !m.video_file && !m.audio_file;
+      const doc = docInfo(m.message);
+      const plain = m.message && !sticker && !doc && !m.image && !m.video_file && !m.audio_file;
       const replySrc = m.reply_to != null ? msgs.find((x) => x.id === m.reply_to) : null;
       out.push(
         <div key={m.id} className={`wa-msg-row ${side} ${tail ? "tail" : ""}`}>
@@ -693,7 +698,12 @@ function Console() {
                 <div className="wa-reply-text">{replySrc ? prev(replySrc) : "Message"}</div>
               </div>
             )}
-            {sticker ? <StickerMsg text={m.message} /> : m.message ? (
+            {sticker ? <StickerMsg text={m.message} /> : doc ? (
+              <>
+                <DocCard doc={doc} />
+                {doc.caption ? <MsgText text={doc.caption} /> : null}
+              </>
+            ) : m.message ? (
               <>
                 <MsgText text={m.message} preview={m.link_preview} />
                 {plain ? <span className={`wa-meta-gap ${mine ? "mine" : ""} ${m.edited_at ? "edited" : ""}`} /> : null}
@@ -717,7 +727,9 @@ function Console() {
   const menuItems = menuFor
     ? [
         { label: "Reply", icon: "fas fa-reply", onClick: () => { setReplyTo(menuFor); setTimeout(() => taRef.current?.focus(), 60); } },
-        menuFor.message
+        docInfo(menuFor.message)
+          ? { label: "Open file", icon: "fas fa-arrow-up-right-from-square", onClick: () => window.open(docInfo(menuFor.message)?.url, "_blank") }
+          : menuFor.message
           ? { label: "Copy", icon: "far fa-copy", onClick: () => navigator.clipboard?.writeText(menuFor.message).catch(() => {}) }
           : null,
         {
@@ -733,7 +745,7 @@ function Console() {
 
   return (
     <>
-      <style>{CSS + CALL_CSS}</style>
+      <style>{CSS + CALL_CSS + DOC_CSS}</style>
       <div className="a-root">
         <aside className={`a-side ${mobileOpen ? "hidden" : ""}`}>
           <div className="a-side-head">
@@ -891,6 +903,9 @@ function Console() {
                   <button className="wa-ia-btn video" title="Video" onClick={() => vidRef.current?.click()}>
                     <i className="fas fa-video" />
                   </button>
+                  <button className="wa-ia-btn doc" title="File / Document" onClick={() => docRef.current?.click()}>
+                    <i className="fas fa-file-arrow-up" />
+                  </button>
                 </div>
                 <div className="wa-input-wrap">
                   <textarea
@@ -917,6 +932,7 @@ function Console() {
               </div>
               <input ref={imgRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile("image", f); }} />
               <input ref={vidRef} type="file" accept="video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile("video", f); }} />
+              <input ref={docRef} type="file" accept=".pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.apk,.json,.xml,.rtf,.epub" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile("doc", f); }} />
             </div>
           )}
         </section>
@@ -1001,6 +1017,8 @@ function prev(m) {
   if (!m) return "";
   if (isSticker(m.message)) return "✨ Sticker";
   if (m.type === "call" || callInfo(m.message)) return "📞 Voice call";
+  const d = docInfo(m.message);
+  if (m.type === "doc" || d) return `📄 ${d?.name || "Document"}`;
   if (m.image) return "📷 Photo";
   if (m.video_file) return "🎥 Video";
   if (m.audio_file) return "🎤 Voice message";

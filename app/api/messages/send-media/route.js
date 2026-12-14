@@ -5,7 +5,7 @@ import { storeUpload } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
-const LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, audio: 15 * 1024 * 1024 };
+const LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, audio: 15 * 1024 * 1024, doc: 50 * 1024 * 1024 };
 const EXT = {
   "image/jpeg": ".jpg", "image/png": ".png", "image/webp": ".webp", "image/gif": ".gif",
   "video/mp4": ".mp4", "video/webm": ".webm", "video/quicktime": ".mov",
@@ -23,7 +23,7 @@ export async function POST(req) {
   if (!file || typeof file.arrayBuffer !== "function") {
     return Response.json({ success: false, error: "No file" }, { status: 400 });
   }
-  if (file.size > (LIMITS[kind] || LIMITS.image)) {
+  if (file.size > (LIMITS[kind] || LIMITS.doc)) {
     return Response.json({ success: false, error: "File too large" }, { status: 400 });
   }
   const ext = EXT[file.type] || path.extname(file.name || "").toLowerCase() || ".bin";
@@ -31,11 +31,15 @@ export async function POST(req) {
   const url = await storeUpload(name, Buffer.from(await file.arrayBuffer()), file.type || "application/octet-stream");
   if (!url) return Response.json({ success: false, error: "Upload failed" }, { status: 500 });
 
+  const isDoc = kind === "doc";
   const [adm, online] = await Promise.all([adminOnline(), userOnline(u.id)]);
   const m = await addMessage(u.id, {
     sender: "user",
     username: u.username,
-    message: caption,
+    message: isDoc
+      ? JSON.stringify({ url, name: file.name || "file", size: file.size, mime: file.type || "", caption })
+      : caption,
+    type: isDoc ? "doc" : "text",
     image: kind === "image" ? url : null,
     video_file: kind === "video" ? url : null,
     audio_file: kind === "audio" ? url : null,

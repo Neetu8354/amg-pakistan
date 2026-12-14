@@ -8,10 +8,10 @@ import { CALL_CSS, CallOverlay, useVoiceCall } from "@/components/CallUI";
 import {
   Tick, MsgText, StickerMsg, VoicePlayer, CallEventRow,
   EmojiGrid, StickerPicker, MediaComposer, Sheet, ImageViewer,
-  MEDIA_LIMITS, splitMedia, useFileDrop, DropOverlay,
+  DocCard, DOC_CSS, MEDIA_LIMITS, splitMedia, useFileDrop, DropOverlay,
 } from "@/components/ChatBits";
 import {
-  api, fmtTime, fmtDay, fmtAgo, sfx, isSticker, callInfo, avatarFor,
+  api, fmtTime, fmtDay, fmtAgo, sfx, isSticker, callInfo, docInfo, avatarFor,
 } from "@/lib/client";
 
 const CSS = `
@@ -110,6 +110,7 @@ html, body { height:100%; overscroll-behavior:none; }
 .wa-ia-btn.mic { color:#e74c3c; }
 .wa-ia-btn.attach { color:#3498db; }
 .wa-ia-btn.video { color:#9b59b6; }
+.wa-ia-btn.doc { color:#16a085; }
 .wa-ia-btn.recording { background:#e74c3c; color:#fff; animation:waPulse 1s infinite; }
 @keyframes waPulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.08)} }
 
@@ -197,6 +198,7 @@ export default function ChatPage() {
   const taRef = useRef(null);
   const imgRef = useRef(null);
   const vidRef = useRef(null);
+  const docRef = useRef(null);
   const recRef = useRef(null); // {mr, chunks, started}
   const typingSent = useRef(0);
   const typingStop = useRef(null);
@@ -450,7 +452,9 @@ export default function ChatPage() {
 
   const pickFile = (kind, file) => {
     if (!file) return;
-    if (file.size > MEDIA_LIMITS[kind]) return showToast(kind === "image" ? "Image > 5MB" : "Video > 50MB", "error");
+    if (file.size > MEDIA_LIMITS[kind]) {
+      return showToast(kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 50MB" : "File > 50MB", "error");
+    }
     setComposer({ kind, file });
   };
 
@@ -509,7 +513,13 @@ export default function ChatPage() {
   const msgActions = menuFor
     ? [
         { label: "Reply", icon: "fas fa-reply", onClick: () => { setReplyTo(menuFor); setEditing(null); setTimeout(() => taRef.current?.focus(), 60); } },
-        menuFor.message
+        docInfo(menuFor.message)
+          ? {
+              label: "Open file",
+              icon: "fas fa-arrow-up-right-from-square",
+              onClick: () => window.open(docInfo(menuFor.message)?.url, "_blank"),
+            }
+          : menuFor.message
           ? {
               label: "Copy",
               icon: "far fa-copy",
@@ -519,7 +529,7 @@ export default function ChatPage() {
               },
             }
           : null,
-        menuFor.sender === "user" && menuFor.message && !isSticker(menuFor.message) && menuFor.type !== "call"
+        menuFor.sender === "user" && menuFor.message && !isSticker(menuFor.message) && menuFor.type !== "call" && menuFor.type !== "doc"
           ? {
               label: "Edit",
               icon: "fas fa-pen",
@@ -581,7 +591,8 @@ export default function ChatPage() {
         continue;
       }
       const sticker = isSticker(m.message);
-      const plain = m.message && !sticker && !m.image && !m.video_file && !m.audio_file;
+      const doc = docInfo(m.message);
+      const plain = m.message && !sticker && !doc && !m.image && !m.video_file && !m.audio_file;
       const replySrc = m.reply_to != null ? msgs.find((x) => x.id === m.reply_to) : null;
       out.push(
         <div key={m.id} className={`wa-msg-row ${side} ${tail ? "tail" : ""}`} data-mid={m.id} data-read={m.read_at ? 1 : 0}>
@@ -605,6 +616,11 @@ export default function ChatPage() {
             )}
             {sticker ? (
               <StickerMsg text={m.message} />
+            ) : doc ? (
+              <>
+                <DocCard doc={doc} />
+                {doc.caption ? <MsgText text={doc.caption} /> : null}
+              </>
             ) : m.message ? (
               <>
                 <MsgText text={m.message} preview={m.link_preview} />
@@ -650,7 +666,7 @@ export default function ChatPage() {
 
   return (
     <>
-      <style>{CSS + CALL_CSS}</style>
+      <style>{CSS + CALL_CSS + DOC_CSS}</style>
       <VisitBeacon />
       <div className="chat-root" {...dropProps}>
         {dragging && <DropOverlay />}
@@ -757,6 +773,9 @@ export default function ChatPage() {
               <button className="wa-ia-btn video" title="Video" onClick={() => vidRef.current?.click()}>
                 <i className="fas fa-video" />
               </button>
+              <button className="wa-ia-btn doc" title="File / Document" onClick={() => docRef.current?.click()}>
+                <i className="fas fa-file-arrow-up" />
+              </button>
             </div>
             <div className="wa-input-wrap" onClick={(e) => e.stopPropagation()}>
               <textarea
@@ -795,6 +814,7 @@ export default function ChatPage() {
 
         <input ref={imgRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile("image", f); }} />
         <input ref={vidRef} type="file" accept="video/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile("video", f); }} />
+        <input ref={docRef} type="file" accept=".pdf,.csv,.txt,.md,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip,.rar,.7z,.apk,.json,.xml,.rtf,.epub" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) pickFile("doc", f); }} />
 
         {composer && (
           <MediaComposer
@@ -835,6 +855,8 @@ function prev(m) {
   if (!m) return "";
   if (isSticker(m.message)) return "✨ Sticker";
   if (m.type === "call") return "📞 Voice call";
+  const d = docInfo(m.message);
+  if (m.type === "doc" || d) return `📄 ${d?.name || "Document"}`;
   if (m.image) return "📷 Photo";
   if (m.video_file) return "🎥 Video";
   if (m.audio_file) return "🎤 Voice message";

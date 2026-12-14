@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { fmtTime, fmtDur, callInfo } from "@/lib/client";
+import { fmtTime, fmtDur, fmtBytes, callInfo } from "@/lib/client";
 
 /* ---------- ticks ---------- */
 export function Tick({ m }) {
@@ -161,6 +161,49 @@ export function CallEventRow({ message, createdAt, viewer, onDelete }) {
   );
 }
 
+/* ---------- document bubble ---------- */
+export const DOC_CSS = `
+.wa-doc { display:flex; align-items:center; gap:10px; margin-top:4px; padding:8px 10px;
+  background:rgba(0,0,0,0.06); border-radius:8px; text-decoration:none; color:inherit;
+  min-width:200px; max-width:280px; user-select:none; }
+.wa-doc-ic { width:40px; height:40px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+  font-size:18px; color:#fff; flex-shrink:0; }
+.wa-doc-info { flex:1; min-width:0; }
+.wa-doc-name { font-size:13.5px; font-weight:600; color:#111b21; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.wa-doc-meta { font-size:11.5px; color:#667781; display:block; margin-top:1px; }
+.wa-doc-dl { color:#667781; font-size:15px; flex-shrink:0; }
+.wa-doc:hover .wa-doc-dl { color:#c23a10; }
+`;
+
+const DOC_ICON = {
+  pdf: ["fa-file-pdf", "#e74c3c"],
+  doc: ["fa-file-word", "#2b579a"], docx: ["fa-file-word", "#2b579a"], rtf: ["fa-file-word", "#2b579a"],
+  xls: ["fa-file-excel", "#217346"], xlsx: ["fa-file-excel", "#217346"], csv: ["fa-file-csv", "#217346"],
+  ppt: ["fa-file-powerpoint", "#d24726"], pptx: ["fa-file-powerpoint", "#d24726"],
+  zip: ["fa-file-zipper", "#f39c12"], rar: ["fa-file-zipper", "#f39c12"], "7z": ["fa-file-zipper", "#f39c12"],
+  txt: ["fa-file-lines", "#54656f"], md: ["fa-file-lines", "#54656f"], log: ["fa-file-lines", "#54656f"],
+  json: ["fa-file-code", "#6c5ce7"], xml: ["fa-file-code", "#6c5ce7"], apk: ["fa-file-code", "#6c5ce7"],
+  mp3: ["fa-file-audio", "#8e44ad"], wav: ["fa-file-audio", "#8e44ad"], ogg: ["fa-file-audio", "#8e44ad"],
+};
+
+export function DocCard({ doc }) {
+  const ext = (doc?.name || "").split(".").pop().toLowerCase();
+  const [icon, color] = DOC_ICON[ext] || ["fa-file", "#54656f"];
+  const meta = [fmtBytes(doc?.size), ext && doc?.name?.includes(".") ? ext.toUpperCase() : null].filter(Boolean).join(" · ");
+  const inner = (
+    <>
+      <span className="wa-doc-ic" style={{ background: color }}><i className={`fas ${icon}`} /></span>
+      <span className="wa-doc-info">
+        <span className="wa-doc-name">{doc?.name || "File"}</span>
+        <span className="wa-doc-meta">{meta || "Document"}</span>
+      </span>
+      <i className="fas fa-download wa-doc-dl" />
+    </>
+  );
+  if (!doc?.url) return <div className="wa-doc">{inner}</div>;
+  return <a className="wa-doc" href={doc.url} target="_blank" rel="noopener noreferrer" download={doc.name} onClick={(e) => e.stopPropagation()}>{inner}</a>;
+}
+
 /* ---------- emoji grid ---------- */
 const EMOJIS = [
   ...new Set(
@@ -226,6 +269,10 @@ export function MediaComposer({ kind, file, onSend, onCancel, sending }) {
       <div onClick={(e) => e.stopPropagation()} style={{ maxWidth: "90vw", maxHeight: "60vh" }}>
         {kind === "video" ? (
           <video src={url} controls playsInline style={{ maxWidth: "100%", maxHeight: "55vh", borderRadius: 8 }} />
+        ) : kind === "doc" ? (
+          <div style={{ background: "#fff", borderRadius: 8, padding: 4, minWidth: 240 }}>
+            <DocCard doc={{ name: file.name, size: file.size }} />
+          </div>
         ) : (
           <img src={url} alt="" style={{ maxWidth: "100%", maxHeight: "55vh", borderRadius: 8 }} />
         )}
@@ -267,19 +314,18 @@ export function MediaComposer({ kind, file, onSend, onCancel, sending }) {
 }
 
 /* ---------- drag & drop media upload ---------- */
-export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024 };
+export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, doc: 50 * 1024 * 1024 };
 
-/* FileList -> {kind,file} items; non image/video and oversize files are
-   skipped and collected into one ready-to-show error string. Same limits
-   as the send-media API routes. */
+/* FileList -> {kind,file} items; anything that isn't an image or video is
+   sent as a document. Oversize files are skipped and collected into one
+   ready-to-show error string. Same limits as the send-media API routes. */
 export function splitMedia(files) {
   const items = [];
   const errs = [];
   for (const f of Array.from(files || [])) {
-    const kind = f.type?.startsWith("image/") ? "image" : f.type?.startsWith("video/") ? "video" : null;
-    if (!kind) { errs.push(`${f.name || "File"} isn't an image or video`); continue; }
+    const kind = f.type?.startsWith("image/") ? "image" : f.type?.startsWith("video/") ? "video" : "doc";
     if (f.size > MEDIA_LIMITS[kind]) {
-      errs.push(`${f.name || "File"} — ${kind === "image" ? "images max 5MB" : "videos max 50MB"}`);
+      errs.push(`${f.name || "File"} — ${kind === "image" ? "images max 5MB" : kind === "video" ? "videos max 50MB" : "files max 50MB"}`);
       continue;
     }
     items.push({ kind, file: f });
@@ -352,7 +398,7 @@ export function DropOverlay() {
         }}
       >
         <i className="fas fa-images" style={{ fontSize: 44, display: "block", marginBottom: 14 }} />
-        <div style={{ fontSize: 17, fontWeight: 700 }}>Drop images or videos to send</div>
+        <div style={{ fontSize: 17, fontWeight: 700 }}>Drop images, videos or files to send</div>
         <div style={{ fontSize: 13, opacity: .78, marginTop: 6 }}>Preview opens before sending</div>
       </div>
     </div>
