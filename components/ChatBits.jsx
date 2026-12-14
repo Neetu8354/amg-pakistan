@@ -314,7 +314,7 @@ export function MediaComposer({ kind, file, onSend, onCancel, sending }) {
 }
 
 /* ---------- drag & drop media upload ---------- */
-export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 50 * 1024 * 1024, doc: 50 * 1024 * 1024 };
+export const MEDIA_LIMITS = { image: 5 * 1024 * 1024, video: 200 * 1024 * 1024, doc: 50 * 1024 * 1024 };
 
 /* FileList -> {kind,file} items; anything that isn't an image or video is
    sent as a document. Oversize files are skipped and collected into one
@@ -325,7 +325,7 @@ export function splitMedia(files) {
   for (const f of Array.from(files || [])) {
     const kind = f.type?.startsWith("image/") ? "image" : f.type?.startsWith("video/") ? "video" : "doc";
     if (f.size > MEDIA_LIMITS[kind]) {
-      errs.push(`${f.name || "File"} — ${kind === "image" ? "images max 5MB" : kind === "video" ? "videos max 50MB" : "files max 50MB"}`);
+      errs.push(`${f.name || "File"} — ${kind === "image" ? "images max 5MB" : kind === "video" ? "videos max 200MB" : "files max 50MB"}`);
       continue;
     }
     items.push({ kind, file: f });

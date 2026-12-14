@@ -2,6 +2,8 @@ import path from "path";
 import crypto from "crypto";
 import { isAdmin, getAdmin, adminCanAccess, getUserById, addMessage, emit, userCh, ADMIN_CH, userOnline, emitToAdmins } from "@/lib/db";
 import { storeUpload } from "@/lib/media";
+import { remote, remoteOn } from "@/lib/remote";
+import { b2On, b2PublicUrl } from "@/lib/storage";
 
 export const dynamic = "force-dynamic";
 
@@ -22,16 +24,37 @@ export async function POST(req) {
   const target = await getUserById(userId);
   if (!admin || !adminCanAccess(admin, target)) return Response.json({ success: false, error: "Not your user" }, { status: 403 });
   const caption = String(fd.get("caption") || "").trim();
-  if (!file || typeof file.arrayBuffer !== "function" || !userId) {
+  const storedName = String(fd.get("stored_name") || "");
+  const provider = String(fd.get("provider") || "");
+  if ((!storedName && (!file || typeof file.arrayBuffer !== "function")) || !userId) {
     return Response.json({ success: false, error: "Bad request" }, { status: 400 });
   }
-  if (file.size > (LIMITS[kind] || LIMITS.doc)) {
+  if (file && file.size > (LIMITS[kind] || LIMITS.doc)) {
     return Response.json({ success: false, error: "File too large" }, { status: 400 });
   }
-  const ext = EXT[file.type] || path.extname(file.name || "").toLowerCase() || ".bin";
-  const name = crypto.randomBytes(12).toString("hex") + ext;
-  const url = await storeUpload(name, Buffer.from(await file.arrayBuffer()), file.type || "application/octet-stream");
-  if (!url) return Response.json({ success: false, error: "Upload failed" }, { status: 500 });
+
+  /* browser may have PUT the file straight to storage via /api/storage/sign —
+     derive the URL server-side from stored_name, never trust a sent URL */
+  let url = null;
+  if (storedName) {
+    if (provider === "b2") {
+      if (!b2On || !/^[\w-]+\/[\da-f]{24}\.[a-z0-9]{1,10}$/i.test(storedName)) {
+        return Response.json({ success: false, error: "Bad stored name" }, { status: 400 });
+      }
+      url = b2PublicUrl(storedName);
+    } else {
+      if (!remoteOn || !/^[\da-f]{24}\.[a-z0-9]{1,10}$/i.test(storedName)) {
+        return Response.json({ success: false, error: "Bad stored name" }, { status: 400 });
+      }
+      url = await remote.publicUrl(storedName);
+    }
+    if (!url) return Response.json({ success: false, error: "Upload failed" }, { status: 500 });
+  } else {
+    const ext = EXT[file.type] || path.extname(file.name || "").toLowerCase() || ".bin";
+    const name = crypto.randomBytes(12).toString("hex") + ext;
+    url = await storeUpload(name, Buffer.from(await file.arrayBuffer()), file.type || "application/octet-stream");
+    if (!url) return Response.json({ success: false, error: "Upload failed" }, { status: 500 });
+  }
 
   const isDoc = kind === "doc";
   const online = await userOnline(userId);
@@ -39,7 +62,13 @@ export async function POST(req) {
     sender: "admin",
     username: "support",
     message: isDoc
-      ? JSON.stringify({ url, name: file.name || "file", size: file.size, mime: file.type || "", caption })
+      ? JSON.stringify({
+          url,
+          name: file?.name || String(fd.get("doc_name") || "") || "file",
+          size: file?.size || Number(fd.get("size")) || 0,
+          mime: file?.type || String(fd.get("mime") || ""),
+          caption,
+        })
       : caption,
     type: isDoc ? "doc" : "text",
     image: kind === "image" ? url : null,

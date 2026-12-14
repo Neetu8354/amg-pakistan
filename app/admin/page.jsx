@@ -520,10 +520,23 @@ function Console() {
     if (el) { el.style.height = "auto"; el.style.height = Math.min(el.scrollHeight, 100) + "px"; }
   };
 
-  /* XHR instead of fetch so the wa-up-bar progress bar gets real % */
-  const uploadMedia = (kind, file, caption) => {
-    if (!file || !sel) return;
-    setUpload({ label: kind === "audio" ? "Sending voice…" : "Uploading…", pct: 0 });
+  /* XHR instead of fetch so the wa-up-bar progress bar gets real %.
+     Sign first: browser PUTs straight to storage (B2 for video); falls
+     back to the multipart route when signing is unavailable. */
+  const finishUpload = (d) => {
+    if (d?.success) {
+      setReplyTo(null);
+      sfx.msgOut();
+      setTimeout(() => { const el = mainRef.current; if (el) el.scrollTop = el.scrollHeight; }, 40);
+    } else showToast(d?.error || "Upload failed", "error");
+    setTimeout(() => setUpload(null), 300);
+  };
+
+  const onProgress = (e) => {
+    if (e.lengthComputable) setUpload((u) => u && { ...u, pct: Math.round((e.loaded / e.total) * 96) });
+  };
+
+  const sendMediaMultipart = (kind, file, caption) => {
     const fd = new FormData();
     fd.append("kind", kind);
     fd.append("file", file);
@@ -532,31 +545,65 @@ function Console() {
     if (replyTo) fd.append("reply_to", JSON.stringify(replyTo.id));
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/admin/send-media");
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) setUpload((u) => u && { ...u, pct: Math.round((e.loaded / e.total) * 96) });
-    };
+    xhr.upload.onprogress = onProgress;
     xhr.onload = () => {
       setUpload((u) => u && { ...u, pct: 96 });
       try {
-        const d = JSON.parse(xhr.responseText);
-        if (d?.success) {
-          setReplyTo(null);
-          sfx.msgOut();
-          setTimeout(() => { const el = mainRef.current; if (el) el.scrollTop = el.scrollHeight; }, 40);
-        } else showToast(d?.error || "Upload failed", "error");
+        finishUpload(JSON.parse(xhr.responseText));
       } catch {
         showToast("Upload failed", "error");
+        setUpload(null);
       }
-      setTimeout(() => setUpload(null), 300);
     };
     xhr.onerror = () => { setUpload(null); showToast("Upload failed", "error"); };
     xhr.send(fd);
   };
 
+  const sendMediaSigned = (sign, kind, file, caption) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("PUT", sign.signedUrl);
+    xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
+    if (sign.provider !== "b2") xhr.setRequestHeader("x-upsert", "true"); // supabase-only header
+    xhr.upload.onprogress = onProgress;
+    xhr.onload = async () => {
+      if (xhr.status < 200 || xhr.status >= 300) return sendMediaMultipart(kind, file, caption);
+      setUpload((u) => u && { ...u, pct: 96 });
+      const fd = new FormData();
+      fd.append("kind", kind);
+      fd.append("stored_name", sign.name);
+      if (sign.provider) fd.append("provider", sign.provider);
+      fd.append("caption", caption || "");
+      fd.append("userId", String(sel));
+      if (kind === "doc") {
+        fd.append("doc_name", file.name || "file");
+        fd.append("size", String(file.size || 0));
+        fd.append("mime", file.type || "");
+      }
+      if (replyTo) fd.append("reply_to", JSON.stringify(replyTo.id));
+      const r = await api("/api/admin/send-media", { method: "POST", body: fd });
+      finishUpload(r.data);
+    };
+    xhr.onerror = () => sendMediaMultipart(kind, file, caption);
+    xhr.send(file);
+  };
+
+  const uploadMedia = async (kind, file, caption) => {
+    if (!file || !sel) return;
+    setUpload({ label: kind === "audio" ? "Sending voice…" : "Uploading…", pct: 0 });
+    const sign = await fetch("/api/storage/sign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ kind, mime: file.type, name: file.name, size: file.size }),
+    }).then((r) => r.json()).catch(() => null);
+    if (sign?.success && sign.signedUrl) sendMediaSigned(sign, kind, file, caption);
+    else if (!sign || sign.success) sendMediaMultipart(kind, file, caption); // local mode / sign unreachable
+    else { showToast(sign.error || "Upload failed", "error"); setUpload(null); }
+  };
+
   const pickFile = (kind, file) => {
     if (!file || !sel) return;
     if (file.size > MEDIA_LIMITS[kind]) {
-      return showToast(kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 50MB" : "File > 50MB", "error");
+      return showToast(kind === "image" ? "Image > 5MB" : kind === "video" ? "Video > 200MB" : "File > 50MB", "error");
     }
     setComposer({ kind, file });
   };
